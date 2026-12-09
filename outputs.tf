@@ -35,3 +35,8 @@ output "oidc_issuer_hostpath" {
     "https://"
   )
 }
+
+output "cluster_security_group_id" {
+  description = "Security group EKS creates for the cluster. Aurora allows Postgres from this group."
+  value       = aws_eks_cluster.main.vpc_config[0].cluster_security_group_id
+}

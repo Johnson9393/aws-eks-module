@@ -4,8 +4,8 @@ resource "aws_eks_cluster" "main" {
   version  = var.cluster_version
 
   access_config {
-    authentication_mode = "API_AND_CONFIG_MAP"
-    bootstrap_cluster_creator_admin_permissions = true
+    authentication_mode                         = "API"
+    bootstrap_cluster_creator_admin_permissions = var.bootstrap_cluster_creator_admin_permissions
   }
 
   vpc_config {
@@ -16,8 +16,8 @@ resource "aws_eks_cluster" "main" {
 
   }
 
-    # Create service ipv4 cidr for kubernetes services, if not provided, default will be used
-    # Dynmaic block we used cuz of it is optional, if not provided, block won't be created. 
+  # Create service ipv4 cidr for kubernetes services, if not provided, default will be used
+  # Dynmaic block we used cuz of it is optional, if not provided, block won't be created. 
   dynamic "kubernetes_network_config" {
     for_each = var.cluster_service_ipv4_cidr != null ? [1] : []
 
@@ -28,7 +28,7 @@ resource "aws_eks_cluster" "main" {
 
   enabled_cluster_log_types = var.enable_cluster_logs ? var.cluster_log_types : []
 
-    # K8 secrets stored in etcd are encrypted at rest using envelope encryption. This requires a KMS key ARN to be provided for the encryption.
+  # K8 secrets stored in etcd are encrypted at rest using envelope encryption. This requires a KMS key ARN to be provided for the encryption.
   dynamic "encryption_config" {
     for_each = var.cluster_encryption_enabled ? [1] : []
 
@@ -44,30 +44,53 @@ resource "aws_eks_cluster" "main" {
   tags = var.default_tags
 
   depends_on = [
-    aws_iam_role_policy_attachment.eks_cluster_policy
+    aws_iam_role_policy_attachment.eks_cluster_policy,
+    aws_cloudwatch_log_group.cluster
   ]
+
+  lifecycle {
+    precondition {
+      condition     = !var.endpoint_public_access || length(var.public_access_cidrs) > 0
+      error_message = "When the EKS API is public, public_access_cidrs must contain at least one CIDR."
+    }
+
+    precondition {
+      condition     = !var.cluster_encryption_enabled || (var.cluster_encryption_key_arn != null && var.cluster_encryption_key_arn != "")
+      error_message = "cluster_encryption_key_arn is required when cluster_encryption_enabled is true."
+    }
+  }
 }
 
 # Here toset() converts list into a set and it will not allow duplicates.
 # EKS access entry is used to grant access to EKS cluster for specific IAM role or users. 
 resource "aws_eks_access_entry" "cluster_admins" {
-  for_each = toset(var.cluster_admin_role_arns)
+  for_each = var.access_entries
 
   cluster_name  = aws_eks_cluster.main.name
-  principal_arn = each.value
+  principal_arn = each.value.principal_arn
   type          = "STANDARD"
 }
 
 # For the specific access entry IAM role providing permissions to perform actions on eks. 
 resource "aws_eks_access_policy_association" "cluster_admins" {
-  for_each = toset(var.cluster_admin_role_arns)
+  for_each = var.access_entries
 
   cluster_name  = aws_eks_access_entry.cluster_admins[each.value].cluster_name
   principal_arn = aws_eks_access_entry.cluster_admins[each.value].principal_arn
 
-  policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+  policy_arn = "arn:aws:eks::aws:cluster-access-policy/${each.value.policy}"
 
   access_scope {
-    type = "cluster"
+    type       = each.value.scope_type
+    namespaces = each.value.scope_type == "namespace" ? each.value.namespaces : null
   }
+}
+
+resource "aws_cloudwatch_log_group" "cluster" {
+  count = var.enable_cluster_logs ? 1 : 0
+
+  name              = "/aws/eks/${var.cluster_name}/cluster"
+  retention_in_days = var.cluster_log_retention_days
+
+  tags = var.default_tags
 }

@@ -32,14 +32,14 @@ variable "endpoint_private_access" {
 
 # Enable public access to the EKS Kubernetes API endpoint
 variable "endpoint_public_access" {
-  description = "Enable public access to the EKS Kubernetes API endpoint"
+  description = "Enable public access to the EKS Kubernetes API endpoint. Keep false so the API is reachable only from inside the VPC."
   type        = bool
-  default     = true
+  default     = false
 }
 
 # Which cidr range is allowed to access public eks api endpoint, if not provided, all ip addresses will be allowed
 variable "public_access_cidrs" {
-  description = "CIDR blocks allowed to access the public EKS API endpoint"
+  description = "CIDR blocks allowed to reach the public EKS API. Required when endpoint_public_access is true."
   type        = list(string)
   default     = []
 }
@@ -78,7 +78,7 @@ variable "cluster_encryption_enabled" {
 
 # K8 secrets stored in etcd are encrypted at rest using envelope encryption. This requires a KMS key ARN to be provided for the encryption.
 variable "cluster_encryption_key_arn" {
-  description = "KMS key ARN used for EKS secrets encryption"
+  description = "KMS key ARN for Kubernetes secret encryption. Required while cluster_encryption_enabled is true."
   type        = string
   default     = null
 }
@@ -91,9 +91,25 @@ variable "default_tags" {
   }
 }
 
-variable "cluster_admin_role_arns" {
-  type    = list(string)
-  default = []
+# variable "cluster_admin_role_arns" {
+#   type    = list(string)
+#   default = []
+# }
+
+variable "access_entries" {
+  type = map(object({
+    principal_arn = string
+    policy        = string
+    scope_type    = string
+    namespaces    = optional(list(string), [])
+  }))
+  default = {}
+}
+
+variable "bootstrap_cluster_creator_admin_permissions" {
+  description = "Grant the IAM role that creates the cluster permanent cluster-admin. Leave false so only access_entries can use kubectl."
+  type        = bool
+  default     = false
 }
 
 variable "eks_nodes" {
@@ -122,5 +138,11 @@ variable "ami_type" {
   description = "The AMI type for the EKS managed node group"
   type        = string
   default     = "AL2023_x86_64_STANDARD"
+}
+
+variable "cluster_log_retention_days" {
+  description = "Days to keep EKS control plane logs in CloudWatch. Allowed values include 1, 7, 30, and 90."
+  type        = number
+  default     = 90
 }
 

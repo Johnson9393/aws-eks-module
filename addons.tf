@@ -8,10 +8,14 @@ resource "aws_eks_addon" "vpc_cni" {
 resource "aws_eks_addon" "kube_proxy" {
   cluster_name = aws_eks_cluster.main.name
   addon_name   = "kube-proxy"
+
+  depends_on = [aws_eks_node_group.main]
 }
 
 #CoreDNS provides DNS resolution inside the Kubernetes cluster for service stable cluster IP with DNS Name configured in the ngix.conf
 resource "aws_eks_addon" "coredns" {
   cluster_name = aws_eks_cluster.main.name
   addon_name   = "coredns"
+
+  depends_on = [aws_eks_node_group.main]
 }
