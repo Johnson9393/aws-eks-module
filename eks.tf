@@ -75,8 +75,8 @@ resource "aws_eks_access_entry" "cluster_admins" {
 resource "aws_eks_access_policy_association" "cluster_admins" {
   for_each = var.access_entries
 
-  cluster_name  = aws_eks_access_entry.cluster_admins[each.value].cluster_name
-  principal_arn = aws_eks_access_entry.cluster_admins[each.value].principal_arn
+  cluster_name  = aws_eks_access_entry.cluster_admins[each.key].cluster_name
+  principal_arn = aws_eks_access_entry.cluster_admins[each.key].principal_arn
 
   policy_arn = "arn:aws:eks::aws:cluster-access-policy/${each.value.policy}"
 
